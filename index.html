@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registro de Actividades Escolares</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        .modal-backdrop {
+            background-color: rgba(0,0,0,0.5);
+        }
+        .table-container {
+            max-height: calc(100vh - 250px);
+            overflow: auto;
+        }
+        thead th {
+            position: sticky;
+            top: 0;
+            background-color: #f9fafb;
+            z-index: 10;
+        }
+        td:first-child, th:first-child {
+            position: sticky;
+            left: 0;
+            background-color: #ffffff;
+            z-index: 5;
+        }
+        thead th:first-child {
+            z-index: 15;
+            background-color: #f9fafb;
+        }
+        .note-icon.has-note {
+            color: #059669; /* emerald-600 */
+        }
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #report-modal-content, #report-modal-content * {
+                visibility: visible;
+            }
+            #report-modal-content {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+            }
+            #report-print-btn, #report-close-btn, #report-send-email-btn {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <div id="loading-view" class="fixed inset-0 z-50 flex items-center justify-center bg-white">
+        <div class="text-center">
+            <svg class="animate-spin h-8 w-8 text-indigo-600 mx-auto mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <p class="text-lg font-semibold text-gray-700">Conectando a la base de datos...</p>
+            <p class="text-gray-500">Por favor, espera un momento.</p>
+        </div>
+    </div>
+
+    <div id="teacher-view" class="hidden">
+        <!-- Contenido Principal del Docente -->
+        <main class="flex-1 p-4 sm:p-8 overflow-hidden flex flex-col h-screen">
+            <header class="flex flex-wrap justify-between items-center mb-6 gap-4">
+                 <div>
+                    <h1 class="text-3xl font-bold text-gray-800">Registro de Desempeño Diario</h1>
+                    <p class="text-gray-500 mt-1">Grupo: <span id="current-group-display" class="font-semibold text-indigo-600"></span></p>
+                </div>
+                <div class="flex items-center space-x-2 sm:space-x-4">
+                    <button id="switch-group-btn" class="bg-gray-600 text-white py-2 px-4 rounded-lg hover:bg-gray-700 transition-colors flex items-center shadow-sm text-sm sm:text-base">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8 7a1 1 0 011-1h2a1 1 0 110 2H9a1 1 0 01-1-1zm2 8a1 1 0 001-1v-4a1 1 0 10-2 0v4a1 1 0 001 1z" clip-rule="evenodd" /></svg>
+                        Cambiar Grupo
+                    </button>
+                    <button id="share-view-btn" class="bg-indigo-600 text-white py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors flex items-center shadow-sm text-sm sm:text-base">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z" /></svg>
+                        Compartir Vista
+                    </button>
+                    <button id="email-all-btn" class="bg-green-600 text-white py-2 px-4 rounded-lg hover:bg-green-700 transition-colors flex items-center shadow-sm text-sm sm:text-base">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path d="M2.003 5.884L10 2.884l7.997 3V14a2 2 0 01-2 2H4a2 2 0 01-2-2V5.884zM10 4.31L4.687 6.413l5.313 2.893 5.313-2.893L10 4.31zM3 7.412l7 3.818 7-3.818V14a1 1 0 01-1 1H4a1 1 0 01-1-1V7.412z" /></svg>
+                        Enviar Todos
+                    </button>
+                    <button id="export-excel-btn" class="bg-emerald-600 text-white py-2 px-4 rounded-lg hover:bg-emerald-700 transition-colors flex items-center shadow-sm text-sm sm:text-base">
+                        <svg class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                        Exportar
+                    </button>
+                </div>
+            </header>
+
+            <!-- Controles de Semana y Alumnos -->
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-4 bg-white p-3 rounded-xl shadow-sm border border-gray-200">
+                <div class="flex items-center space-x-2">
+                    <button id="prev-week-btn" class="p-2 rounded-md hover:bg-gray-100 transition-colors"><svg class="h-6 w-6 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg></button>
+                    <select id="week-selector" class="text-lg font-semibold text-gray-700 w-40 text-center border-gray-300 rounded-md shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50"></select>
+                    <button id="next-week-btn" class="p-2 rounded-md hover:bg-gray-100 transition-colors"><svg class="h-6 w-6 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg></button>
+                    <button id="add-week-btn" class="bg-gray-200 text-gray-700 text-sm py-2 px-3 rounded-lg hover:bg-gray-300 transition-colors">Agregar Semana</button>
+                </div>
+                 <div class="flex items-center space-x-2 sm:space-x-4">
+                    <button id="load-list-btn" class="bg-blue-600 text-white py-2 px-3 rounded-lg hover:bg-blue-700 transition-colors flex items-center shadow-sm text-sm">Cargar Lista</button>
+                    <button id="add-student-btn" class="bg-cyan-600 text-white py-2 px-3 rounded-lg hover:bg-cyan-700 transition-colors flex items-center shadow-sm text-sm">Agregar Alumno</button>
+                </div>
+            </div>
+
+            <!-- Tabla de Calificaciones General -->
+            <div id="grade-grid-board" class="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-gray-200 flex-1 flex flex-col overflow-hidden">
+                <div id="welcome-message" class="text-center py-16 flex-1 flex flex-col justify-center items-center">
+                    <h2 class="text-2xl font-semibold text-gray-600">¡Bienvenido!</h2>
+                    <p class="text-gray-500 mt-2">Comienza cargando o agregando alumnos para ver la cuadrícula de calificación.</p>
+                </div>
+                <div id="grid-content" class="hidden flex-1 flex flex-col overflow-hidden">
+                     <div class="table-container">
+                        <table class="w-full text-left whitespace-nowrap">
+                            <thead id="grid-table-head"></thead>
+                            <tbody id="grid-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Vista del Alumno (inicialmente oculta) -->
+    <div id="student-view" class="hidden p-8">
+        <h1 class="text-3xl font-bold text-gray-800">Reporte de Desempeño Semanal</h1>
+        <p id="student-view-week" class="text-gray-500 mt-1 mb-6"></p>
+        <div class="overflow-x-auto bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+            <table class="w-full text-left">
+                <thead id="student-view-head"></thead>
+                <tbody id="student-view-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="group-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop">
+        <div class="bg-white rounded-lg shadow-xl p-8 w-full max-w-md">
+            <h3 class="text-2xl font-bold mb-6">Selecciona o Crea un Grupo</h3>
+            <div id="group-list" class="space-y-2 mb-6 max-h-60 overflow-y-auto"></div>
+            <div class="flex items-center space-x-2">
+                <input type="text" id="new-group-input" class="w-full border p-3 rounded-md" placeholder="Nombre del nuevo grupo">
+                <button id="add-group-btn" class="px-4 py-3 rounded-md text-white bg-cyan-600 hover:bg-cyan-700">Crear</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="input-modal" class="fixed inset-0 z-50 flex items-center justify-center hidden modal-backdrop">
+        <div class="bg-white rounded-lg shadow-xl p-8 w-full max-w-md">
+            <h3 id="modal-title" class="text-2xl font-bold mb-6"></h3>
+            <div id="modal-content-area">
+                <!-- Content injected by JS -->
+            </div>
+            <div class="mt-6 flex justify-end space-x-4">
+                <button id="modal-cancel-btn" class="px-6 py-2 rounded-md bg-gray-200">Cancelar</button>
+                <button id="modal-confirm-btn" class="px-6 py-2 rounded-md text-white bg-cyan-600">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="observation-modal" class="fixed inset-0 z-50 flex items-center justify-center hidden modal-backdrop">
+        <div class="bg-white rounded-lg shadow-xl p-8 w-full max-w-lg">
+            <h3 id="observation-modal-title" class="text-2xl font-bold mb-4"></h3>
+            <textarea id="observation-textarea" class="w-full border p-3 h-40 rounded-md" placeholder="Añade una observación..."></textarea>
+            <div class="mt-6 flex justify-end space-x-4">
+                <button id="observation-cancel-btn" class="px-6 py-2 rounded-md bg-gray-200">Cancelar</button>
+                <button id="observation-save-btn" class="px-6 py-2 rounded-md text-white bg-cyan-600">Guardar</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="report-modal" class="fixed inset-0 z-50 flex items-center justify-center hidden modal-backdrop">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-3xl">
+            <div id="report-modal-content" class="p-8">
+                <h2 class="text-2xl font-bold text-center mb-2">Reporte de Desempeño Individual</h2>
+                <p id="report-student-name" class="text-center text-xl text-gray-700"></p>
+                <p id="report-week" class="text-center text-gray-500 mb-6"></p>
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="border-b-2">
+                            <th class="p-3">Día</th>
+                            <th class="p-3">Desempeño</th>
+                            <th class="p-3">Observaciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="report-table-body"></tbody>
+                </table>
+                <p class="text-right font-bold text-lg mt-6">Promedio Semanal: <span id="report-average"></span></p>
+            </div>
+            <div class="p-4 bg-gray-50 flex justify-end space-x-4">
+                 <button id="report-send-email-btn" class="px-6 py-2 rounded-md text-white bg-green-600">Enviar por Correo</button>
+                 <button id="report-print-btn" class="px-6 py-2 rounded-md text-white bg-blue-600">Imprimir</button>
+                 <button id="report-close-btn" class="px-6 py-2 rounded-md bg-gray-200">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="share-modal" class="fixed inset-0 z-50 flex items-center justify-center hidden modal-backdrop">
+        <div class="bg-white rounded-lg shadow-xl p-8 w-full max-w-2xl">
+            <h3 class="text-2xl font-bold mb-4">Compartir Vista de Alumno</h3>
+            <p class="text-gray-600 mb-4">Copia y comparte este enlace para que los alumnos y padres puedan ver el reporte de la semana actual. Es un enlace de solo lectura.</p>
+            <div class="flex items-center space-x-2 bg-gray-100 p-2 rounded-md">
+                <input type="text" id="share-link-input" readonly class="w-full bg-transparent p-2">
+                <button id="copy-link-btn" class="px-4 py-2 rounded-md text-white bg-indigo-600">Copiar</button>
+            </div>
+             <div class="mt-6 flex justify-end">
+                <button id="share-close-btn" class="px-6 py-2 rounded-md bg-gray-200">Cerrar</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="email-all-modal" class="fixed inset-0 z-50 flex items-center justify-center hidden modal-backdrop">
+        <div class="bg-white rounded-lg shadow-xl p-8 w-full max-w-2xl">
+            <h3 class="text-2xl font-bold mb-4">Preparar Correos para Todos</h3>
+            <p class="text-gray-600 mb-6">Haz clic en cada enlace para abrir un borrador de correo pre-llenado para cada alumno con correo registrado. Tu navegador podría pedirte permiso para abrir múltiples ventanas.</p>
+            <div id="email-all-list" class="space-y-2 max-h-80 overflow-y-auto">
+                <!-- Email links will be injected here -->
+            </div>
+             <div class="mt-6 flex justify-end">
+                <button id="email-all-close-btn" class="px-6 py-2 rounded-md bg-gray-200">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        // Importa las funciones que necesitas de los SDKs
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ===== INICIO: Configuración de Firebase =====
+        // Tu configuración personal de Firebase ha sido insertada aquí.
+        const firebaseConfig = {
+            apiKey: "AIzaSyANu4WtWW2QI09zUDDhTN4Wtw--3a1oMkI",
+            authDomain: "diariodelalumnado-81d9e.firebaseapp.com",
+            projectId: "diariodelalumnado-81d9e",
+            storageBucket: "diariodelalumnado-81d9e.firebasestorage.app",
+            messagingSenderId: "7852995451",
+            appId: "1:7852995451:web:da2e62c1c092bb6a7303de"
+        };
+        const appId = "diariodelalumnado-81d9e"; // Usamos tu projectId como appId para la ruta de la base de datos
+        // ===== FIN: Configuración de Firebase =====
+
+        // Inicializa Firebase
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let state = { students: [], weeks: [], currentWeekIndex: 0 };
+        let currentGroup = null;
+        let allGroups = [];
+        let userId = null;
+        let unsubscribeGroupData = null; // Para detener el listener de Firestore
+        let isListenersAttached = false;
+
+        const performanceLevels = [
+            { label: 'N/E', value: 0, color: 'bg-gray-200 text-gray-700' },
+            { label: 'Bajo', value: 5, color: 'bg-red-200 text-red-800' },
+            { label: 'Regular', value: 7, color: 'bg-yellow-200 text-yellow-800' },
+            { label: 'Bueno', value: 9, color: 'bg-lime-200 text-lime-800' },
+            { label: 'Excelente', value: 10, color: 'bg-green-200 text-green-800' }
+        ];
+        const days = { mon: 'Lunes', tue: 'Martes', wed: 'Miércoles', thu: 'Jueves', fri: 'Viernes' };
+        
+        async function main() {
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    userId = user.uid;
+                    document.getElementById('loading-view').classList.add('hidden');
+                    const hash = window.location.hash;
+                    if (hash.startsWith('#view=')) {
+                        // La lógica de vista de estudiante no requiere base de datos
+                    } else {
+                        await loadUserGroups();
+                        showGroupSelector();
+                    }
+                }
+            });
+
+            // ===== INICIO DE LA CORRECCIÓN =====
+            // Se agrega un bloque try...catch para manejar el error de autenticación.
+            try {
+                await signInAnonymously(auth);
+            } catch (error) {
+                console.error("Error durante el inicio de sesión anónimo:", error);
+                // Muestra un mensaje de error claro al usuario.
+                const loadingView = document.getElementById('loading-view');
+                loadingView.innerHTML = `
+                    <div class="text-center p-4 rounded-lg bg-red-50 border border-red-200">
+                        <h2 class="text-xl font-bold text-red-700">Error de Configuración</h2>
+                        <p class="text-gray-800 mt-2">No se pudo conectar con el servicio de autenticación.</p>
+                        <p class="text-gray-600 mt-2 font-semibold">ACCIÓN REQUERIDA:</p>
+                        <p class="text-gray-600 mt-1">1. Ve a tu proyecto en la Consola de Firebase.</p>
+                        <p class="text-gray-600 mt-1">2. En el menú, ve a <strong>Authentication > Sign-in method</strong>.</p>
+                        <p class="text-gray-600 mt-1">3. Busca <strong>"Anónimo"</strong> en la lista y actívalo.</p>
+                        <p class="text-gray-500 mt-4 text-sm">Código de error: ${error.code}</p>
+                    </div>
+                `;
+            }
+            // ===== FIN DE LA CORRECCIÓN =====
+        }
+
+        async function loadUserGroups() {
+            const userGroupsRef = doc(db, `/artifacts/${appId}/users/${userId}/groups`, 'userGroups');
+            const docSnap = await getDoc(userGroupsRef);
+            if (docSnap.exists()) {
+                allGroups = docSnap.data().groupNames || [];
+            } else {
+                allGroups = [];
+            }
+        }
+
+        async function saveUserGroups() {
+            if (!userId) return;
+            const userGroupsRef = doc(db, `/artifacts/${appId}/users/${userId}/groups`, 'userGroups');
+            await setDoc(userGroupsRef, { groupNames: allGroups });
+        }
+
+        function showGroupSelector() {
+            renderGroupList();
+            document.getElementById('group-modal').classList.remove('hidden');
+            document.getElementById('teacher-view').classList.add('hidden');
+        }
+
+        function renderGroupList() {
+            const groupList = document.getElementById('group-list');
+            groupList.innerHTML = '';
+            if (allGroups.length === 0) {
+                groupList.innerHTML = `<p class="text-gray-500 text-center">No hay grupos. ¡Crea el primero!</p>`;
+            } else {
+                allGroups.forEach(groupName => {
+                    const button = document.createElement('button');
+                    button.textContent = groupName;
+                    button.className = 'w-full text-left p-3 bg-gray-100 hover:bg-indigo-100 rounded-md';
+                    button.onclick = () => selectGroup(groupName);
+                    groupList.appendChild(button);
+                });
+            }
+        }
+
+        async function addGroup() {
+            const input = document.getElementById('new-group-input');
+            const groupName = input.value.trim();
+            if (groupName && !allGroups.includes(groupName)) {
+                allGroups.push(groupName);
+                await saveUserGroups();
+                renderGroupList();
+                input.value = '';
+            }
+        }
+
+        function selectGroup(groupName) {
+            if (unsubscribeGroupData) {
+                unsubscribeGroupData(); // Detiene el listener anterior si existe
+            }
+            currentGroup = groupName;
+            document.getElementById('group-modal').classList.add('hidden');
+            document.getElementById('teacher-view').classList.remove('hidden');
+            document.getElementById('current-group-display').textContent = currentGroup;
+            
+            const groupDataRef = doc(db, `/artifacts/${appId}/users/${userId}/groupData`, currentGroup);
+            unsubscribeGroupData = onSnapshot(groupDataRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    state = docSnap.data();
+                } else {
+                    state = { students: [], weeks: [], currentWeekIndex: 0 };
+                    addWeek(false);
+                }
+                
+                if (!isListenersAttached) {
+                    attachAllEventListeners();
+                    isListenersAttached = true;
+                }
+                render();
+            });
+        }
+
+        async function saveState() {
+            if (!userId || !currentGroup) return;
+            const groupDataRef = doc(db, `/artifacts/${appId}/users/${userId}/groupData`, currentGroup);
+            await setDoc(groupDataRef, state);
+        }
+
+        function sortStudents() {
+            state.students.sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+        }
+
+        function render() {
+            if (!state.weeks || state.weeks.length === 0) {
+                 state.weeks = [];
+                 state.currentWeekIndex = -1;
+            }
+            renderWeekSelector();
+            renderGradeGrid();
+            updateUIState();
+        }
+
+        function updateUIState() {
+            const hasStudents = state.students.length > 0;
+            document.getElementById('welcome-message').classList.toggle('hidden', hasStudents);
+            document.getElementById('grid-content').classList.toggle('hidden', !hasStudents);
+            document.getElementById('prev-week-btn').disabled = state.currentWeekIndex <= 0;
+            document.getElementById('prev-week-btn').classList.toggle('opacity-50', document.getElementById('prev-week-btn').disabled);
+            document.getElementById('next-week-btn').disabled = state.currentWeekIndex >= state.weeks.length - 1;
+            document.getElementById('next-week-btn').classList.toggle('opacity-50', document.getElementById('next-week-btn').disabled);
+        }
+
+        function renderWeekSelector() {
+            const selector = document.getElementById('week-selector');
+            selector.innerHTML = '';
+            if (state.weeks.length > 0) {
+                state.weeks.forEach((week, index) => {
+                    const option = document.createElement('option');
+                    option.value = index;
+                    option.textContent = `Semana ${week.weekNumber}`;
+                    selector.appendChild(option);
+                });
+                selector.value = state.currentWeekIndex;
+            } else {
+                selector.innerHTML = '<option>Sin Semanas</option>';
+            }
+        }
+
+        function renderGradeGrid() {
+            if (!state || !state.students || state.weeks.length === 0) {
+                document.getElementById('grid-table-head').innerHTML = '';
+                document.getElementById('grid-table-body').innerHTML = '';
+                return;
+            };
+            const head = document.getElementById('grid-table-head');
+            const body = document.getElementById('grid-table-body');
+            head.innerHTML = `<tr>
+                <th class="p-3 text-sm font-semibold tracking-wide w-48 border-r">Alumno</th>
+                ${Object.values(days).map(dayName => `<th class="p-3 text-sm font-semibold tracking-wide text-center">${dayName}</th>`).join('')}
+                <th class="p-3 text-sm font-semibold tracking-wide text-center border-l">Prom. Semanal</th>
+                <th class="p-3 text-sm font-semibold tracking-wide text-center border-l">Reporte</th>
+            </tr>`;
+            
+            body.innerHTML = '';
+            const currentWeek = state.weeks[state.currentWeekIndex];
+            if (!currentWeek) return;
+
+            state.students.forEach(student => {
+                const row = document.createElement('tr');
+                row.className = 'border-b border-gray-200';
+                const studentGrades = (currentWeek.grades && currentWeek.grades[student.id]) ? currentWeek.grades[student.id] : {};
+                const studentObs = (currentWeek.observations && currentWeek.observations[student.id]) ? currentWeek.observations[student.id] : {};
+
+                let cellsHTML = `<td class="p-3 font-medium bg-white border-r">${student.name}</td>`;
+                Object.keys(days).forEach(dayKey => {
+                    const grade = studentGrades[dayKey] || 0;
+                    const hasNote = studentObs[dayKey] && studentObs[dayKey].trim() !== '';
+                    const selectedColor = performanceLevels.find(l => l.value == grade).color;
+                    cellsHTML += `<td class="p-2 text-center">
+                        <div class="flex justify-center items-center space-x-1">
+                            <select data-student-id="${student.id}" data-day="${dayKey}" class="grade-select w-28 text-sm p-1.5 rounded-md border-gray-300 ${selectedColor}">
+                                ${performanceLevels.map(level => `<option value="${level.value}" ${grade == level.value ? 'selected' : ''}>${level.label}</option>`).join('')}
+                            </select>
+                            <button class="note-icon p-1 rounded-full hover:bg-gray-200 ${hasNote ? 'has-note' : 'text-gray-400'}" data-student-id="${student.id}" data-day="${dayKey}">
+                                <svg class="w-5 h-5 pointer-events-none" fill="currentColor" viewBox="0 0 20 20"><path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828zM5 12V7a1 1 0 011-1h2.586l-2 2H6v2.586l-2 2V12zM3 15a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"></path></svg>
+                            </button>
+                        </div>
+                    </td>`;
+                });
+
+                const weeklyAvg = calculateWeeklyAverageForStudent(student.id, currentWeek);
+                cellsHTML += `<td class="p-3 text-center font-bold border-l">${weeklyAvg.toFixed(1)}</td>`;
+                cellsHTML += `<td class="p-3 text-center border-l">
+                    <button class="report-btn bg-blue-100 text-blue-700 text-xs px-3 py-1 rounded-full hover:bg-blue-200" data-student-id="${student.id}">Ver</button>
+                </td>`;
+                row.innerHTML = cellsHTML;
+                body.appendChild(row);
+            });
+        }
+        
+        function calculateWeeklyAverageForStudent(studentId, week) {
+            if (!week) return 0;
+            const studentGrades = (week.grades && week.grades[studentId]) ? week.grades[studentId] : {};
+            let totalPoints = 0, count = 0;
+            Object.values(studentGrades).forEach(grade => {
+                if (grade > 0) {
+                    totalPoints += grade;
+                    count++;
+                }
+            });
+            return count > 0 ? totalPoints / count : 0;
+        }
+        
+        function openModal(config) {
+            document.getElementById('modal-title').textContent = config.title;
+            const contentArea = document.getElementById('modal-content-area');
+            contentArea.innerHTML = '';
+
+            if (config.type === 'addStudent') {
+                contentArea.innerHTML = `
+                    <div class="space-y-4">
+                        <div>
+                            <label for="modal-student-name" class="block text-sm font-medium text-gray-700">Nombre completo</label>
+                            <input type="text" id="modal-student-name" class="mt-1 block w-full border p-2 rounded-md">
+                        </div>
+                        <div>
+                            <label for="modal-student-email" class="block text-sm font-medium text-gray-700">Correo electrónico (opcional)</label>
+                            <input type="email" id="modal-student-email" class="mt-1 block w-full border p-2 rounded-md">
+                        </div>
+                    </div>`;
+            } else if (config.type === 'loadList') {
+                contentArea.innerHTML = `<textarea id="modal-textarea" class="w-full border p-3 h-48 rounded-md" placeholder="Nombre Apellido, correo@ejemplo.com (un alumno por línea)"></textarea>`;
+            }
+
+            document.getElementById('modal-confirm-btn').onclick = () => {
+                if (config.onConfirm) config.onConfirm();
+            };
+            document.getElementById('input-modal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('input-modal').classList.add('hidden');
+            document.getElementById('modal-confirm-btn').onclick = null;
+        }
+
+        async function addStudent() {
+            const name = document.getElementById('modal-student-name').value.trim();
+            const email = document.getElementById('modal-student-email').value.trim();
+            if (name && !state.students.some(s => s.name.toLowerCase() === name.toLowerCase())) {
+                state.students.push({ id: Date.now(), name, email });
+                sortStudents();
+                closeModal();
+                await saveState();
+            }
+        }
+
+        async function loadStudentList() {
+            const listText = document.getElementById('modal-textarea').value.trim();
+            const lines = listText.split('\n').filter(line => line.trim() !== '');
+            const baseTimestamp = Date.now();
+            lines.forEach((line, index) => {
+                const parts = line.split(',').map(part => part.trim());
+                const name = parts[0];
+                const email = parts[1] || '';
+                if (name && !state.students.some(s => s.name.toLowerCase() === name.toLowerCase())) {
+                    state.students.push({ id: baseTimestamp + index, name, email });
+                }
+            });
+            sortStudents();
+            closeModal();
+            await saveState();
+        }
+
+        async function addWeek(shouldSave = true) {
+            if (!Array.isArray(state.weeks)) { 
+                state.weeks = [];
+            }
+            const lastWeekNumber = state.weeks.length > 0 ? state.weeks[state.weeks.length - 1].weekNumber : 0;
+            const newWeekNumber = lastWeekNumber + 1;
+            
+            state.weeks.push({ weekNumber: newWeekNumber, grades: {}, observations: {} });
+            state.currentWeekIndex = state.weeks.length - 1;
+            if (shouldSave) await saveState();
+        }
+
+        async function updateGrade(studentId, day, grade) {
+            const week = state.weeks[state.currentWeekIndex];
+            if (!week.grades) week.grades = {};
+            if (!week.grades[studentId]) week.grades[studentId] = {};
+            week.grades[studentId][day] = grade;
+            await saveState();
+        }
+        
+        async function updateObservation(studentId, day, text) {
+            const week = state.weeks[state.currentWeekIndex];
+            if (!week.observations) week.observations = {};
+            if (!week.observations[studentId]) week.observations[studentId] = {};
+            week.observations[studentId][day] = text;
+            await saveState();
+        }
+
+        function exportToExcel() {
+            const data = [['Alumno', 'Correo', ...state.weeks.map(w => `Promedio Semana ${w.weekNumber}`)]];
+            state.students.forEach(student => {
+                const row = [student.name, student.email || ''];
+                state.weeks.forEach(week => {
+                    row.push(calculateWeeklyAverageForStudent(student.id, week).toFixed(1));
+                });
+                data.push(row);
+            });
+            const ws = XLSX.utils.aoa_to_sheet(data);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Resumen');
+            XLSX.writeFile(wb, `${currentGroup}_Desempeno.xlsx`);
+        }
+        
+        function openObservationModal(studentId, day) {
+            const student = state.students.find(s => s.id === studentId);
+            if (!student) return;
+            const week = state.weeks[state.currentWeekIndex];
+            const obs = week.observations?.[studentId]?.[day] || '';
+            document.getElementById('observation-modal-title').textContent = `Observación para ${student.name} - ${days[day]}`;
+            document.getElementById('observation-textarea').value = obs;
+            document.getElementById('observation-modal').classList.remove('hidden');
+            document.getElementById('observation-textarea').focus();
+            document.getElementById('observation-save-btn').onclick = async () => {
+                await updateObservation(studentId, day, document.getElementById('observation-textarea').value);
+                document.getElementById('observation-modal').classList.add('hidden');
+            };
+        }
+
+        function generateStudentReport(studentId) {
+            const student = state.students.find(s => s.id === studentId);
+            if (!student) return;
+            const week = state.weeks[state.currentWeekIndex];
+            document.getElementById('report-student-name').textContent = `${student.name} (${student.email || 'Sin correo'})`;
+            document.getElementById('report-week').textContent = `Semana ${week.weekNumber}`;
+            const tbody = document.getElementById('report-table-body');
+            tbody.innerHTML = '';
+            Object.keys(days).forEach(dayKey => {
+                const gradeValue = week.grades?.[studentId]?.[dayKey] || 0;
+                const gradeLabel = performanceLevels.find(l => l.value === gradeValue)?.label || 'N/E';
+                const obs = week.observations?.[studentId]?.[dayKey] || 'Sin observaciones.';
+                const row = `
+                    <tr class="border-b">
+                        <td class="p-3 w-1/4">${days[dayKey]}</td>
+                        <td class="p-3 w-1/4">${gradeLabel} (${gradeValue})</td>
+                        <td class="p-3 w-2/4">${obs}</td>
+                    </tr>`;
+                tbody.innerHTML += row;
+            });
+            document.getElementById('report-average').textContent = calculateWeeklyAverageForStudent(student.id, week).toFixed(1);
+            document.getElementById('report-send-email-btn').onclick = () => sendReportByEmail(student.id);
+            document.getElementById('report-modal').classList.remove('hidden');
+        }
+        
+        function getMailtoLink(student) {
+             if (!student || !student.email) return null;
+            const week = state.weeks[state.currentWeekIndex];
+            const subject = `Reporte de Desempeño - Semana ${week.weekNumber}`;
+            let body = `Hola ${student.name},\n\nEste es tu reporte de desempeño para la semana ${week.weekNumber}:\n\n`;
+            
+            Object.keys(days).forEach(dayKey => {
+                const gradeValue = week.grades?.[student.id]?.[dayKey] || 0;
+                const gradeLabel = performanceLevels.find(l => l.value === gradeValue)?.label || 'N/E';
+                const obs = week.observations?.[student.id]?.[dayKey] || 'Sin observaciones.';
+                body += `* ${days[dayKey]}: ${gradeLabel} (${gradeValue})\n`;
+                body += `  Observaciones: ${obs}\n\n`;
+            });
+
+            const average = calculateWeeklyAverageForStudent(student.id, week).toFixed(1);
+            body += `Promedio Semanal: ${average}\n\n`;
+            body += `Saludos,\nTu Profesor(a)`;
+
+            return `mailto:${student.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        }
+
+        function sendReportByEmail(studentId) {
+            const student = state.students.find(s => s.id === studentId);
+            const mailtoLink = getMailtoLink(student);
+            if (mailtoLink) {
+                window.location.href = mailtoLink;
+            } else {
+                console.log('Este alumno no tiene un correo electrónico registrado.');
+            }
+        }
+
+        function prepareAllEmails() {
+            const list = document.getElementById('email-all-list');
+            list.innerHTML = '';
+            let count = 0;
+            state.students.forEach(student => {
+                if (student.email) {
+                    const mailtoLink = getMailtoLink(student);
+                    const linkElement = document.createElement('a');
+                    linkElement.href = mailtoLink;
+                    linkElement.target = '_blank';
+                    linkElement.textContent = `Enviar a ${student.name} (${student.email})`;
+                    linkElement.className = 'block p-3 bg-gray-100 hover:bg-indigo-100 rounded-md text-indigo-700';
+                    list.appendChild(linkElement);
+                    count++;
+                }
+            });
+            if (count === 0) {
+                list.innerHTML = `<p class="text-gray-500 text-center">Ningún alumno en este grupo tiene un correo registrado.</p>`;
+            }
+            document.getElementById('email-all-modal').classList.remove('hidden');
+        }
+
+        function attachAllEventListeners() {
+            document.getElementById('switch-group-btn').addEventListener('click', showGroupSelector);
+            document.getElementById('add-student-btn').addEventListener('click', () => openModal({ title: 'Agregar Alumno', type: 'addStudent', onConfirm: addStudent }));
+            document.getElementById('load-list-btn').addEventListener('click', () => openModal({ title: 'Cargar Lista', type: 'loadList', onConfirm: loadStudentList }));
+            document.getElementById('modal-cancel-btn').addEventListener('click', closeModal);
+            document.getElementById('input-modal').addEventListener('click', e => { if (e.target === document.getElementById('input-modal')) closeModal(); });
+            
+            document.getElementById('grid-table-body').addEventListener('change', e => {
+                if (e.target.matches('.grade-select')) {
+                    const el = e.target;
+                    const { studentId, day } = el.dataset;
+                    const grade = parseInt(el.value);
+                    updateGrade(parseInt(studentId), day, grade);
+                }
+            });
+            
+            document.getElementById('grid-table-body').addEventListener('click', e => {
+                const noteBtn = e.target.closest('.note-icon');
+                if (noteBtn) {
+                    const { studentId, day } = noteBtn.dataset;
+                    openObservationModal(parseInt(studentId), day);
+                }
+                const reportBtn = e.target.closest('.report-btn');
+                if (reportBtn) {
+                    generateStudentReport(parseInt(reportBtn.dataset.studentId));
+                }
+            });
+
+            document.getElementById('observation-cancel-btn').addEventListener('click', () => document.getElementById('observation-modal').classList.add('hidden'));
+            document.getElementById('report-close-btn').addEventListener('click', () => document.getElementById('report-modal').classList.add('hidden'));
+            document.getElementById('report-print-btn').addEventListener('click', () => window.print());
+            
+            document.getElementById('share-view-btn').addEventListener('click', () => {
+                console.log("Funcionalidad de compartir pendiente de adaptación a Firestore.");
+            });
+            document.getElementById('share-close-btn').addEventListener('click', () => document.getElementById('share-modal').classList.add('hidden'));
+            document.getElementById('copy-link-btn').addEventListener('click', () => {
+                document.getElementById('share-link-input').select();
+                document.execCommand('copy');
+            });
+
+            document.getElementById('email-all-btn').addEventListener('click', prepareAllEmails);
+            document.getElementById('email-all-close-btn').addEventListener('click', () => document.getElementById('email-all-modal').classList.add('hidden'));
+
+            document.getElementById('prev-week-btn').addEventListener('click', () => { if (state.currentWeekIndex > 0) { state.currentWeekIndex--; saveState(); } });
+            document.getElementById('next-week-btn').addEventListener('click', () => { if (state.currentWeekIndex < state.weeks.length - 1) { state.currentWeekIndex++; saveState(); } });
+            document.getElementById('week-selector').addEventListener('change', (e) => {
+                state.currentWeekIndex = parseInt(e.target.value);
+                saveState();
+            });
+            document.getElementById('add-week-btn').addEventListener('click', () => addWeek(true));
+            document.getElementById('export-excel-btn').addEventListener('click', exportToExcel);
+            document.getElementById('add-group-btn').addEventListener('click', addGroup);
+            document.getElementById('new-group-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') addGroup(); });
+        }
+
+        main();
+    </script>
+</body>
+</html>
